@@ -17,7 +17,8 @@ git clone https://github.com/ScilifelabDataCentre/open-vox.git
 cd ./open-vox
 
 # Create .venv on Python 3.14, install ovox in editable mode, and install the dev tools
-uv sync --python 3.14 --extra dev
+# The dev group is included by default
+uv sync --python 3.14
 # Pin the python environment
 uv python pin 3.14
 
