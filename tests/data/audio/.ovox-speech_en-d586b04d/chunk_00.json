@@ -1,9 +1,0 @@
-{
-  "schema": 1,
-  "model": "voxtral-small-24b",
-  "endpoint": "https://openllm.scilifelab.se/api/v1/audio/transcriptions",
-  "reply": {
-    "text": "The objective is to investigate the extent to which machine learning methods can be used to guide human experts in optimizing timing decisions for dispatching of resources for winter road maintenance by learning from historical call-out decisions.",
-    "filename": "3810daa9-2b22-4696-a952-bd29ade9c798.mp3"
-  }
-}

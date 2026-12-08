@@ -67,10 +67,9 @@ build/
 dist/
 *.egg-info/
 
-# Python bytecode
-__pycache__/
-*.py[cod]
-
 # Local artefacts that are built or downloaded rather than committed.
 *.tar
 images/
+
+# Transcription output as part of tests
+tests/data/audio/.ovox*
