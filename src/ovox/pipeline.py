@@ -497,28 +497,36 @@ def _run_transcription(
         if _stop_requested():
             return
         try:
-            reply = transcribe_chunk(client, path, entry.name, config, stop_event=stop)
-        except SttError as exc:
-            if not _stop_requested():
-                stop.set()
-                failed.append(exc)
-            return
-        payload = {
-            "schema": TRANSCRIPT_SCHEMA_VERSION,
-            "model": client.model,
-            "endpoint": client.endpoint,
-            "reply": reply,
-        }
-        stitch.write_chunk_transcript(workdir, entry.name, payload)
-        with lock:
-            state["done"] += 1
-        if on_progress is not None:
-            on_progress(state["done"], total)
+            try:
+                reply = transcribe_chunk(client, path, entry.name, config, stop_event=stop)
+            except SttError as exc:
+                if not _stop_requested():
+                    stop.set()
+                    failed.append(exc)
+                return
+            payload = {
+                "schema": TRANSCRIPT_SCHEMA_VERSION,
+                "model": client.model,
+                "endpoint": client.endpoint,
+                "reply": reply,
+            }
+            stitch.write_chunk_transcript(workdir, entry.index, payload)
+            with lock:
+                state["done"] += 1
+            if on_progress is not None:
+                on_progress(state["done"], total)
+        except Exception:
+            # Any other error (a chunk file that cannot be opened, a result
+            # that cannot be written, ...) must stop the queued chunks too;
+            # otherwise every remaining chunk is still sent before the error
+            # surfaces from future.result() below.
+            stop.set()
+            raise
 
     with ThreadPoolExecutor(max_workers=config.max_concurrency) as pool:
         futures = [pool.submit(_work, item) for item in to_do]
         for future in futures:
-            future.result()  # surfaces thread bugs; SttError is handled in _work
+            future.result()  # re-raises non-STT errors; SttError is handled in _work
 
     if failed:
         first = failed[0]

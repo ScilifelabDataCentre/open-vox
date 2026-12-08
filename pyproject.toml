@@ -62,7 +62,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "asyncio: mark the test as asynchronous",
     "live: calls the real STT endpoint with the configured key (excluded by default; run `pytest -m live`)",
-    "local_media: runs against files in $OVOX_TEST_MEDIA_DIR (skipped if unset)",
+    "local_media: runs against files in $OVOX_TEST_MEDIA_DIR (skipped if unset; select with `-m \"local_media and not live\"`)",
 ]
 
 [tool.coverage.run]

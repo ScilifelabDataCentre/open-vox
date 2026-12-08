@@ -422,6 +422,30 @@ def test_first_fatal_error_stops_the_run(input_file: Path, fakes) -> None:
         )
 
 
+def test_non_stt_error_stops_the_queued_chunks(
+    input_file: Path, fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An error that is not an SttError (e.g. a result that cannot be
+    written) must stop the run, not let every queued chunk still be sent."""
+
+    def broken_write(workdir, index, payload):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("ovox.pipeline.stitch.write_chunk_transcript", broken_write)
+    cc, ac, stt, _ = configs()
+    _, _, _, tc = configs(max_concurrency=1)
+    with pytest.raises(PipelineError, match="disk full"):
+        transcribe_file(
+            input_file,
+            chunk_config=cc,
+            audio_config=ac,
+            stt=stt,
+            transcribe_config=tc,
+            client=fake_client(),
+        )
+    assert len(fakes.fake.calls) == 1
+
+
 # --- dry run -----------------------------------------------------------------------
 
 

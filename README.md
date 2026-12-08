@@ -40,7 +40,7 @@ This project uses semantic versioning: "major.minor.patch"
 When starting new work, bump the appropriate version in:
 - ./pyproject.toml, version = "major.minor.patch"
 - ./src/ovox/__init__.py
-Keep these two in sync (checked by tests/test_version.py)
+Keep these two in sync (checked by tests/unit/test_version.py)
 
 ### Git workflow
 
@@ -131,14 +131,18 @@ pytest tests/integration -v
 You can and should run the integration test against real media files.
 The project repository contains some in the tests/data directory.
 ```bash
-OVOX_TEST_MEDIA_DIR=./tests/data pytest -m local_media -v
+OVOX_TEST_MEDIA_DIR=./tests/data pytest -m "local_media and not live" -v
 ```
 
 In this example, we have copied some real media files into the ~/media directory.
 Then run:
 ```bash
-OVOX_TEST_MEDIA_DIR=~/media pytest -m local_media -v
+OVOX_TEST_MEDIA_DIR=~/media pytest -m "local_media and not live" -v
 ```
+
+Keep the `and not live`: a `-m` on the command line replaces the default
+`-m "not live"` from pyproject.toml, so plain `-m local_media` would also run
+the paid live tests that carry both markers.
 
 The live tests transcribe the committed short speech clips (and, with
 `OVOX_TEST_MEDIA_DIR`, your own files) with the real STT endpoint configured

@@ -9,6 +9,7 @@ pure functions so they can be unit tested without ffmpeg; only
 
 import os
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -209,23 +210,28 @@ def detect_silence(
     if duration is None:
         duration = _probe_duration(audio_file)
     timeout = SILENCE_DETECT_TIMEOUT_BASE_S + SILENCE_DETECT_TIMEOUT_PER_SECOND * duration
-    result = audio.run_ffmpeg(
-        [
-            "ffmpeg",
-            "-nostdin",
-            "-i",
-            str(Path(audio_file).resolve()),
-            "-map",
-            "0:a:0",
-            "-vn",
-            "-af",
-            f"silencedetect=noise={noise}:d={min_silence}",
-            "-f",
-            "null",
-            "-",
-        ],
-        timeout,
-    )
+    try:
+        result = audio.run_ffmpeg(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-i",
+                str(Path(audio_file).resolve()),
+                "-map",
+                "0:a:0",
+                "-vn",
+                "-af",
+                f"silencedetect=noise={noise}:d={min_silence}",
+                "-f",
+                "null",
+                "-",
+            ],
+            timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise AudioProcessingError(
+            f"ffmpeg timed out after {timeout:.0f}s detecting silences in: {audio_file}"
+        ) from exc
     if result.returncode != 0:
         raise AudioProcessingError(
             f"ffmpeg failed while detecting silences in: {audio_file}\n"
@@ -236,19 +242,24 @@ def detect_silence(
 
 def _probe_duration(audio_file: str | os.PathLike[str]) -> float:
     # Goes through audio.run_ffmpeg so it has a timeout and can be faked in tests.
-    result = audio.run_ffmpeg(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=nw=1:nk=1",
-            str(Path(audio_file).resolve()),
-        ],
-        PROBE_TIMEOUT_S,
-    )
+    try:
+        result = audio.run_ffmpeg(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=nw=1:nk=1",
+                str(Path(audio_file).resolve()),
+            ],
+            PROBE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise AudioProcessingError(
+            f"ffprobe timed out after {PROBE_TIMEOUT_S:.0f}s reading duration of: {audio_file}"
+        ) from exc
     if result.returncode != 0:
         raise AudioProcessingError(f"ffprobe failed while reading duration of: {audio_file}")
     try:

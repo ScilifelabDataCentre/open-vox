@@ -499,7 +499,12 @@ class STTClient:
                         data={"model": self.model},
                         files={"file": (audio_path.name, f, "audio/mpeg")},
                     )
-            except httpx.TimeoutException as exc:
+            except httpx.ReadTimeout as exc:
+                # Only a read timeout means the request reached the server and
+                # it may still be working on it (the smaller timeout budget).
+                # Connect/pool/write timeouts never delivered a complete
+                # request, so they are ordinary network errors below and get
+                # the normal retry budget.
                 raise SttError(
                     f"STT request timed out{_failure_suffix(chunk_name)} (read timeout: "
                     f"{READ_TIMEOUT_S:.0f}s); the server may still be working on it.",

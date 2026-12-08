@@ -118,6 +118,15 @@ def test_chunk_name_is_consistent_and_sortable() -> None:
     assert chunk_name("v", 3, 754.46, 910.24) == "v_chunk_03_754.5-910.2.mp3"
 
 
+def test_chunk_name_pads_to_the_chunk_count() -> None:
+    """Past 99 chunks the pad widens so names still sort in chunk order."""
+    assert chunk_name("v", 7, 0, 1, total=100) == "v_chunk_07_0-1.mp3"  # max index 99
+    assert chunk_name("v", 7, 0, 1, total=101) == "v_chunk_007_0-1.mp3"  # max index 100
+    assert chunk_name("v", 100, 0, 1, total=101) == "v_chunk_100_0-1.mp3"
+    names = [chunk_name("v", i, i, i + 1, total=120) for i in range(120)]
+    assert names == sorted(names)
+
+
 # --- build_plan ----------------------------------------------------------------
 
 

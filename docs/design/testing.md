@@ -82,7 +82,10 @@ Two kinds of tests use real recordings:
 - **`local_media`** (no endpoint): every media file under
   `$OVOX_TEST_MEDIA_DIR` is probed and must contain an audio stream
   (`tests/integration/test_media.py`). Run with
-  `OVOX_TEST_MEDIA_DIR=./tests/data pytest -m local_media`.
+  `OVOX_TEST_MEDIA_DIR=./tests/data pytest -m "local_media and not live"`.
+  The `and not live` matters: a command-line `-m` replaces the `-m "not live"`
+  in `addopts`, so plain `-m local_media` would also select the live test
+  below (it carries both markers) and make real, paid API calls.
 - **`live`** (real STT endpoint): `tests/integration/test_live_transcribe.py`
   transcribes the committed short speech clips with the endpoint and key from
   the environment or `.env`, and checks the transcript against the committed

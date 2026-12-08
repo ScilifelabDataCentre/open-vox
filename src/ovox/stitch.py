@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
@@ -178,18 +177,21 @@ def build_text(plan: ChunkPlan, replies: Sequence[dict[str, Any]]) -> str:
 # --- Per-chunk transcript files -------------------------------------------------
 
 
-def chunk_transcript_name(entry_name: str) -> str:
-    """The transcript file name for a chunk: ``foo_chunk_01_5.2-98.3.mp3`` ->
-    ``chunk_01.json`` (the index from the chunk file name, zero-padded to
-    two digits like the chunk name itself)."""
-    m = re.search(r"_chunk_(\d+)_", entry_name)
-    if not m:
-        raise ValueError(f"not a chunk file name: {entry_name!r}")
-    return f"chunk_{int(m.group(1)):02d}.json"
+def chunk_transcript_name(index: int) -> str:
+    """The transcript file name for the chunk at *index*: ``3`` ->
+    ``chunk_03.json`` (zero-padded to at least two digits).
+
+    Keyed by the plan's chunk index, never parsed from the chunk file name:
+    that name starts with the input file's stem, which may itself contain
+    ``_chunk_NN_`` (e.g. when transcribing a file ``ovox chunk`` produced).
+    """
+    if index < 0:
+        raise ValueError(f"chunk index must be >= 0, got {index}")
+    return f"chunk_{index:02d}.json"
 
 
-def transcript_file(workdir: Path, entry_name: str) -> Path:
-    return Path(workdir) / chunk_transcript_name(entry_name)
+def transcript_file(workdir: Path, index: int) -> Path:
+    return Path(workdir) / chunk_transcript_name(index)
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -200,15 +202,15 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def write_chunk_transcript(workdir: Path, entry_name: str, payload: dict[str, Any]) -> Path:
+def write_chunk_transcript(workdir: Path, index: int, payload: dict[str, Any]) -> Path:
     """Store one chunk's reply (and the settings it was asked with) next to the
     chunks, written safely."""
-    out = transcript_file(workdir, entry_name)
+    out = transcript_file(workdir, index)
     _write_json_atomic(out, payload)
     return out
 
 
-def load_chunk_transcript(workdir: Path, entry_name: str) -> dict[str, Any] | None:
+def load_chunk_transcript(workdir: Path, index: int) -> dict[str, Any] | None:
     """Read a stored chunk reply, or None when it does not exist.
 
     A file that is missing, truncated or not valid JSON is treated as not
@@ -216,7 +218,7 @@ def load_chunk_transcript(workdir: Path, entry_name: str) -> dict[str, Any] | No
     (The atomic rename already means a kill cannot leave a half-written file;
     this check is the belt-and-braces for manual tampering.)
     """
-    path = transcript_file(workdir, entry_name)
+    path = transcript_file(workdir, index)
     if not path.exists():
         return None
     try:
@@ -231,7 +233,7 @@ def load_chunk_transcript(workdir: Path, entry_name: str) -> dict[str, Any] | No
 def load_replies(workdir: Path, plan: ChunkPlan) -> list[dict[str, Any] | None]:
     """One entry per planned chunk: its stored result payload, or None when
     the chunk has no (valid) transcript file."""
-    return [load_chunk_transcript(workdir, entry.name) for entry in plan.chunks]
+    return [load_chunk_transcript(workdir, entry.index) for entry in plan.chunks]
 
 
 def replies_from_payloads(

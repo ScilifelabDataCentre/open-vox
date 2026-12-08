@@ -176,40 +176,61 @@ def test_build_text_rejects_reply_without_text() -> None:
 # --- per-chunk transcript files -----------------------------------------------------
 
 
-def test_chunk_transcript_name_from_chunk_name() -> None:
-    assert chunk_transcript_name(NAME_A) == "chunk_00.json"
-    assert chunk_transcript_name(NAME_B) == "chunk_01.json"
-    assert chunk_transcript_name("a_chunk_10_500-900.mp3") == "chunk_10.json"
+def test_chunk_transcript_name_from_index() -> None:
+    assert chunk_transcript_name(0) == "chunk_00.json"
+    assert chunk_transcript_name(1) == "chunk_01.json"
+    assert chunk_transcript_name(10) == "chunk_10.json"
+    assert chunk_transcript_name(123) == "chunk_123.json"
 
 
-def test_chunk_transcript_name_rejects_other_names() -> None:
-    with pytest.raises(ValueError, match="not a chunk file name"):
-        chunk_transcript_name("ovox-chunk-manifest.json")
+def test_chunk_transcript_name_rejects_negative_index() -> None:
+    with pytest.raises(ValueError, match=">= 0"):
+        chunk_transcript_name(-1)
+
+
+def test_chunks_of_a_chunk_file_get_distinct_result_files(tmp_path: Path) -> None:
+    """Transcribing a file ``ovox chunk`` produced: the stem already contains
+    ``_chunk_03_``, so the result file must come from the plan index, not the
+    name (otherwise every chunk shares ``chunk_03.json`` and the transcript
+    repeats one chunk)."""
+    names = [
+        "lecture_chunk_03_960-1440_chunk_00_0-480.mp3",
+        "lecture_chunk_03_960-1440_chunk_01_480-960.mp3",
+        "lecture_chunk_03_960-1440_chunk_02_960-1200.mp3",
+    ]
+    plan = make_plan()
+    for entry, name in zip(plan.chunks, names, strict=True):
+        entry.name = name
+    write_chunk_transcript(tmp_path, 0, {"reply": {"text": "zero"}})
+    replies = load_replies(tmp_path, plan)
+    assert [r is None for r in replies] == [False, True, True]
+    assert [i for i, _, _ in pending_chunks(tmp_path, plan, replies)] == [1, 2]
+    assert sorted(p.name for p in tmp_path.glob("chunk_*.json")) == ["chunk_00.json"]
 
 
 def test_transcript_round_trip(tmp_path: Path) -> None:
     payload = {"schema": 1, "model": "m", "reply": {"text": "hello"}}
-    out = write_chunk_transcript(tmp_path, NAME_B, payload)
-    assert out == transcript_file(tmp_path, NAME_B) == tmp_path / "chunk_01.json"
+    out = write_chunk_transcript(tmp_path, 1, payload)
+    assert out == transcript_file(tmp_path, 1) == tmp_path / "chunk_01.json"
 
-    loaded = load_chunk_transcript(tmp_path, NAME_B)
+    loaded = load_chunk_transcript(tmp_path, 1)
     assert loaded == payload
     # No leftover temp file (the rename is atomic and clean).
     assert list(tmp_path.glob("*.tmp")) == []
 
 
 def test_load_missing_is_none(tmp_path: Path) -> None:
-    assert load_chunk_transcript(tmp_path, NAME_B) is None
+    assert load_chunk_transcript(tmp_path, 1) is None
 
 
 def test_load_corrupt_is_none(tmp_path: Path) -> None:
     (tmp_path / "chunk_01.json").write_text("{not json")
-    assert load_chunk_transcript(tmp_path, NAME_B) is None
+    assert load_chunk_transcript(tmp_path, 1) is None
 
 
 def test_load_non_object_is_none(tmp_path: Path) -> None:
     (tmp_path / "chunk_01.json").write_text("[1, 2]")
-    assert load_chunk_transcript(tmp_path, NAME_B) is None
+    assert load_chunk_transcript(tmp_path, 1) is None
 
 
 def test_load_replies_and_pending(tmp_path: Path) -> None:
@@ -217,8 +238,8 @@ def test_load_replies_and_pending(tmp_path: Path) -> None:
     assert load_replies(tmp_path, plan) == [None, None, None]
     assert [i for i, _, _ in pending_chunks(tmp_path, plan, [None, None, None])] == [0, 1, 2]
 
-    write_chunk_transcript(tmp_path, NAME_A, {"reply": {"text": "a"}})
-    write_chunk_transcript(tmp_path, NAME_C, {"reply": {"text": "c"}})
+    write_chunk_transcript(tmp_path, 0, {"reply": {"text": "a"}})
+    write_chunk_transcript(tmp_path, 2, {"reply": {"text": "c"}})
     replies = load_replies(tmp_path, plan)
     assert [r is None for r in replies] == [False, True, False]
     pending = pending_chunks(tmp_path, plan, replies)
@@ -234,8 +255,8 @@ def test_pending_requires_matching_lengths(tmp_path: Path) -> None:
 
 
 def test_write_overwrites_atomically(tmp_path: Path) -> None:
-    write_chunk_transcript(tmp_path, NAME_A, {"reply": {"text": "old"}})
-    write_chunk_transcript(tmp_path, NAME_A, {"reply": {"text": "new"}})
-    loaded = load_chunk_transcript(tmp_path, NAME_A)
+    write_chunk_transcript(tmp_path, 0, {"reply": {"text": "old"}})
+    write_chunk_transcript(tmp_path, 0, {"reply": {"text": "new"}})
+    loaded = load_chunk_transcript(tmp_path, 0)
     assert loaded is not None
     assert json.loads((tmp_path / "chunk_00.json").read_text())["reply"]["text"] == "new"

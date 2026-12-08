@@ -31,9 +31,9 @@ Everything endpoint-specific lives in one function (`STTClient.transcribe_file`)
 that sends a single request. Supporting a different API later means replacing
 that function, not the retry, concurrency or merge logic.
 
-The multipart upload is built with `httpx` (a small, pinned dependency for
-HTTP; see "No runtime Python dependencies" in the
-[overview](overview.md)).
+The multipart upload is built with `httpx` (a small dependency for HTTP; see
+"Few runtime Python dependencies" in the
+[overview](overview.md#few-runtime-python-dependencies)).
 
 ## Checking the configuration
 
@@ -73,7 +73,9 @@ Each chunk request is retried on transient failures:
   immediately.
 - **Two retry budgets.** Network errors and retryable statuses get
   `STT_MAX_RETRIES` retries; read timeouts get `STT_MAX_TIMEOUT_RETRIES`
-  (default 1, vs 5 for the rest). When the read timeout fires, the server may
+  (default 1, vs 5 for the rest). Connect, pool and write timeouts count as
+  network errors: the request never fully reached the server, so a brief
+  outage gets the normal budget. When the read timeout fires, the server may
   still be working on the chunk — a retry re-sends the same audio while the
   first attempt may still be running, so ovox spends fewer retries on
   timeouts than on 429/5xx, and the budgets are separate (a run of timeouts
@@ -92,8 +94,9 @@ Retry count, timeouts and backoff limits are settings with defaults in code.
 Chunks are transcribed in parallel with a bounded thread pool (a small default
 of a few requests at a time, configurable).
 
-- Threads rather than asyncio: the work is waiting on HTTP, the standard
-  library's HTTP client is synchronous, and a thread pool keeps the code simple.
+- Threads rather than asyncio: the work is waiting on HTTP, the requests use
+  `httpx`'s synchronous `Client`, and a thread pool keeps the code simple (no
+  event loop to run from the CLI or, later, from the server's job layer).
 - The bound protects the endpoint and the user's rate limits.
 - Results are returned in chunk order regardless of completion order.
 - **Fail fast:** the first chunk that fails for good cancels chunks not yet
@@ -159,7 +162,8 @@ validate (ovox.media)
 Everything a run needs is kept together in one **work folder** next to the
 input (`.ovox-<stem>-<hash>/`, or `--workdir`): the chunk audio files, the
 manifest (`ovox-chunk-manifest.json`, written once and **never changed
-afterwards**), and one result file per chunk (`chunk_NNN.json`). The folder is
+afterwards**), and one result file per chunk (`chunk_NN.json`, named by the
+chunk's index in the plan, never parsed from the chunk file name). The folder is
 **kept after a successful run** — it is what makes a re-run a free resume (the
 chunks are already cut and the transcripts already sent) — and re-running the
 same command over it reuses it instead of re-cutting. Delete the folder to
@@ -167,7 +171,7 @@ force a fresh cut; it contains only ovox's own files (its name is derived from
 the input, so it is easy to find next to it).
 
 - **Progress is the result files.** A chunk is "done" when its
-  `chunk_NNN.json` exists and parses; that file holds the reply, the model and
+  `chunk_NN.json` exists and parses; that file holds the reply, the model and
   endpoint it was asked with, written via `.tmp` + atomic rename so a kill can
   never leave a half-written file behind.
 - **Resume** is "read the manifest, check the source and the settings match,

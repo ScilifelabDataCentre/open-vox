@@ -63,18 +63,16 @@ the output or work directory; there is no intermediate audio to clean up.
 
 ## Cross-cutting decisions
 
-### No runtime Python dependencies
+### Few runtime Python dependencies
 
-The package has `dependencies = []`. It uses the standard library plus the
-`ffmpeg` and `ffprobe` executables.
+The package uses the standard library plus the `ffmpeg` and `ffprobe` executables,
+and two small runtime Python dependencies: `httpx` (HTTP requests and the
+multipart upload) and `python-dotenv` (loading `.env`).
 
 - Reason: easy install (`uv tool install`, pipx, containers), small attack
-  surface, no dependency churn for a small tool.
-- Cost: some code we would otherwise import (multipart upload, retry logic,
-  `.env` parsing) is written by hand and must be tested.
-- Revisit if hand-written code grows large or fragile, for example if we need
-  HTTP/2, streaming uploads or a full config library. Dev dependencies (pytest,
-  ruff, mypy, ...) are not restricted.
+  surface, little dependency churn for a small tool.
+- Cost: what we don't import (retry and backoff logic, chunking, the merge)
+  is written by hand and must be tested.
 
 ### ffmpeg as an external tool
 

@@ -119,13 +119,16 @@ def estimate_mp3_bytes(duration: float, bitrate_bps: int = DEFAULT_BITRATE_BPS) 
     return math.ceil(duration * bitrate_bps / 8.0)
 
 
-def chunk_name(prefix: str, index: int, start: float, end: float) -> str:
+def chunk_name(prefix: str, index: int, start: float, end: float, *, total: int = 0) -> str:
     """Build a consistent, sortable chunk file name.
 
-    Example: ``lecture_chunk_003_754.5-910.2.mp3``. Times are rounded to 0.1 s
-    and the index pad adapts to the total width so names sort in chunk order.
+    Example: ``lecture_chunk_03_754.5-910.2.mp3``. Times are rounded to 0.1 s.
+    The index is zero-padded to at least two digits, and to the width of the
+    largest index when *total* (the number of chunks) needs more, so names
+    sort in chunk order (``chunk_007`` ... ``chunk_123``).
     """
-    return f"{prefix}_chunk_{index:02d}_{round(start, 1):g}-{round(end, 1):g}.{CHUNK_FORMAT}"
+    width = max(2, len(str(max(total - 1, 0))))
+    return f"{prefix}_chunk_{index:0{width}d}_{round(start, 1):g}-{round(end, 1):g}.{CHUNK_FORMAT}"
 
 
 def build_plan(
@@ -364,7 +367,7 @@ def _entries(
                 end=spec.end,
                 duration=spec.duration,
                 estimated_size=estimate_mp3_bytes(spec.duration, bitrate_bps),
-                name=chunk_name(prefix, i, spec.start, spec.end),
+                name=chunk_name(prefix, i, spec.start, spec.end, total=len(specs)),
                 reason=_reason(i, spec, specs, silences),
             )
         )

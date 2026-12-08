@@ -47,8 +47,11 @@ format could become configurable per endpoint.
 There is **no intermediate full-length audio file**. Everything runs on the
 original input: silence detection, duration measurement and cutting all read
 the source directly, so a run writes nothing but the final chunk files (and,
-optionally, the manifest) to the output directory. Nothing is written next to
-the user's input file.
+optionally, the manifest) to the output directory. `ovox chunk` writes only
+to the `--output-dir` it is given. `ovox transcribe` does write next to the
+input by default: its work folder (`.ovox-<stem>-<hash>/`) and the transcript
+(`<input>.txt`) go there unless `--workdir` and `-o` choose other paths (see
+[transcription](transcription.md#the-pipeline-and-the-work-folder)).
 
 ## Chunking (`ovox.chunking`)
 

@@ -357,6 +357,26 @@ def test_transcribe_file_network_error_is_not_marked_timeout(client: STTClient, 
     assert excinfo.value.timed_out is False
 
 
+@pytest.mark.parametrize(
+    "exc",
+    [httpx.ConnectTimeout("no route"), httpx.PoolTimeout("pool"), httpx.WriteTimeout("stuck")],
+    ids=["connect", "pool", "write"],
+)
+def test_transcribe_file_non_read_timeouts_are_network_errors(
+    client: STTClient, tmp_path, exc: httpx.TimeoutException
+) -> None:
+    """Only a read timeout means the server may still be working: the others
+    never delivered the request, so they get the normal retry budget."""
+    chunk = tmp_path / "c.mp3"
+    chunk.write_bytes(b"fake")
+    with (
+        patch("httpx.Client.send", side_effect=exc),
+        pytest.raises(SttError, match="Network error") as excinfo,
+    ):
+        client.transcribe_file(chunk)
+    assert excinfo.value.timed_out is False
+
+
 # --- backoff_delay -----------------------------------------------------------
 
 
@@ -522,6 +542,26 @@ def test_timeout_retries_use_their_own_smaller_budget(
 
     # 1 initial attempt + 1 timeout retry, not 1 + 3.
     assert calls["n"] == 2
+
+
+def test_connect_timeouts_use_the_normal_retry_budget(client: STTClient, tmp_path) -> None:
+    """A brief network outage (connect timeouts) is retried with the general
+    budget, not cut short by the smaller read-timeout budget."""
+    chunk = tmp_path / "c.mp3"
+    chunk.write_bytes(b"fake")
+    calls = {"n": 0}
+
+    def send(*args: object, **kwargs: object) -> httpx.Response:
+        calls["n"] += 1
+        raise httpx.ConnectTimeout("no route")
+
+    config = _transcribe_config(max_retries=3, max_timeout_retries=1)
+    with (
+        patch("httpx.Client.send", side_effect=send),
+        pytest.raises(SttError, match="failed after 4 attempt"),
+    ):
+        transcribe_chunk(client, chunk, "c.mp3", config, sleep=lambda _s: None)
+    assert calls["n"] == 4  # 1 + 3 general retries, not 1 + 1
 
 
 def test_timeouts_and_errors_have_separate_budgets(

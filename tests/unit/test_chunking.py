@@ -313,3 +313,17 @@ def test_detect_silence_propagates_run_ffmpeg_errors(
     fake_ffmpeg.raises = chunking.AudioProcessingError("ffmpeg timed out")
     with pytest.raises(chunking.AudioProcessingError, match="timed out"):
         detect_silence(tmp_path / "audio.mp3", 10.0)
+
+
+def test_detect_silence_timeout_is_an_audio_error(fake_ffmpeg: FakeFFmpeg, tmp_path: Path) -> None:
+    """run_ffmpeg raises subprocess.TimeoutExpired on a slow disk or a very
+    long file; the user must get an AudioProcessingError, not a traceback."""
+    fake_ffmpeg.raises = subprocess.TimeoutExpired(["ffmpeg"], 32.0)
+    with pytest.raises(chunking.AudioProcessingError, match=r"timed out after 32s detecting"):
+        detect_silence(tmp_path / "audio.mp3", 10.0)
+
+
+def test_probe_duration_timeout_is_an_audio_error(fake_ffmpeg: FakeFFmpeg, tmp_path: Path) -> None:
+    fake_ffmpeg.raises = subprocess.TimeoutExpired(["ffprobe"], chunking.PROBE_TIMEOUT_S)
+    with pytest.raises(chunking.AudioProcessingError, match="ffprobe timed out"):
+        detect_silence(tmp_path / "audio.mp3")  # no duration: probed first
